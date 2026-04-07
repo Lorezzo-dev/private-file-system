@@ -1,0 +1,3273 @@
+<!DOCTYPE html>
+<html>
+<head>
+<link rel="stylesheet" href="styles.css">
+    <title>Private File System</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+
+<div class="app">
+
+    <header class="topbar">
+        <span id="userInfo"></span>
+        <a href="/logout" class="logout-link">Logout</a>
+    </header>
+
+    <div class="layout">
+
+      <aside class="sidebar">
+
+      <!-- CREATE -->
+      <div class="sidebar-section">
+
+      <div class="sidebar-title">Create</div>
+
+      <button class="sidebar-btn primary" onclick="createFolderInstant()">
+      📁 New Folder
+      </button>
+
+      <form id="createFolderForm" action="/create-folder" method="POST" style="display:none;">
+      <input type="text" name="folderName" placeholder="Folder Name" required />
+      <input type="hidden" name="parentId" id="parentFolderInput" />
+      <button type="submit" class="sidebar-btn small">Create</button>
+      </form>
+
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- UPLOAD -->
+      <div class="sidebar-section">
+
+      <div class="sidebar-title">Upload</div>
+
+      <form id="uploadFileForm" action="/upload" method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="folderId" id="folderIdInput" />
+      <input type="file" name="file" multiple hidden id="fileUpload">
+      <button type="button" class="sidebar-btn"
+      onclick="document.getElementById('fileUpload').click()">
+      ⬆ Upload File
+      </button>
+      </form>
+
+      <button class="sidebar-btn"
+      onclick="document.getElementById('folderUpload').click()">
+      📁 Upload Folder
+      </button>
+
+      <button class="sidebar-btn"
+      onclick="document.getElementById('zipUpload').click()">
+      🗜 Upload ZIP
+      </button>
+
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- NAVIGATION -->
+      <div class="sidebar-section">
+
+      <div class="sidebar-title">Navigation</div>
+
+      <button id="rootBtn" onclick="loadRoot()" class="sidebar-btn">
+      🗂 My Files
+      </button>
+
+      <button id="trashBtn" onclick="loadTrash()" class="sidebar-btn danger">
+      🗑 Trash
+      </button>
+
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-section storage-card">
+
+          <div class="sidebar-title">Storage</div>
+
+          <div id="myStorageText">Loading...</div>
+          <div class="storage-bar">
+              <div id="myStorageFill" class="storage-fill"></div>
+          </div>
+
+          <div id="systemStorageWrapper" style="display:none; margin-top:12px;">
+              <div id="systemStorageText"></div>
+              <div class="storage-bar">
+                  <div id="systemStorageFill" class="storage-fill system"></div>
+              </div>
+          </div>
+
+      </div>
+
+      </div>
+
+      <input type="file" id="folderUpload" webkitdirectory directory multiple hidden>
+      <input type="file" id="zipUpload" accept=".zip" hidden>
+
+      </aside>
+<main class="content">
+
+<h2 id="breadcrumb">Storage</h2>
+
+
+      <input type="text" id="searchInput" placeholder="Search..." oninput="applySearch()">
+
+       <div class="selection-bar-container">
+         <div id="selectionBar" class="selection-bar">
+
+       <span id="selectionCount">0 selected</span>
+
+       <div class="selection-actions">
+
+       <button onclick="selectionDownload()">Download</button>
+       <button onclick="selectionShare()">Share</button>
+       <button onclick="selectionMove()">Move</button>
+       <button onclick="selectionDelete()">Delete</button>
+       <button onclick="clearSelection()">Cancel</button>
+
+       </div>
+       </div>
+       </div>
+
+<div id="drop-zone">
+
+  <div class="table-wrapper">
+
+  <table class="file-table header-table">
+  <thead>
+  <tr>
+    <th onclick="setSort('name')">Name ▲▼<span class="col-resizer"></span></th>
+    <th onclick="setSort('username')">Owner ▲▼<span class="col-resizer"></span></th>
+    <th onclick="setSort('updated_at')">Modified ▲▼<span class="col-resizer"></span></th>
+    <th onclick="setSort('type')">Type ▲▼<span class="col-resizer"></span></th>
+    <th onclick="setSort('size')">Size ▲▼<span class="col-resizer"></span></th>
+  </tr>
+  </thead>
+  </table>
+
+  <div class="table-scroll">
+
+  <div class="marquee-gutter left"></div>
+
+  <table class="file-table body-table">
+  <tbody id="storageTable"></tbody>
+  </table>
+
+  <div class="marquee-gutter right"></div>
+
+  </div>
+
+  </div>
+    <div id="drop-overlay">
+        Drop files here to upload
+    </div>
+</div>
+
+<div id="contextMenu" class="context-menu">
+    <ul id="contextMenuList"></ul>
+</div>
+
+<div id="renameModal" class="modal">
+    <div class="modal-content">
+        <h3>Rename</h3>
+        <input type="text" id="renameInput" />
+        <div class="modal-actions">
+            <button id="renameCancel">Cancel</button>
+            <button id="renameConfirm">Save</button>
+        </div>
+    </div>
+</div>
+
+<div id="moveModal" class="modal">
+    <div class="modal-content">
+        <h3>Move To</h3>
+
+<div id="moveTree" class="move-tree"></div>
+
+        <div class="modal-actions">
+            <button id="moveCancel">Cancel</button>
+            <button id="moveConfirm">Move</button>
+        </div>
+    </div>
+</div>
+
+<div id="shareModal" class="modal">
+  <div class="modal-content">
+    <h3>Share Item</h3>
+
+    <input type="text" id="shareUsername" placeholder="Username">
+
+    <select id="sharePermission">
+      <option value="read">Read</option>
+      <option value="write">Write</option>
+      <option value="full">Full</option>
+    </select>
+
+    <div class="modal-actions">
+      <button id="shareCancel">Cancel</button>
+      <button id="shareConfirm">Share</button>
+    </div>
+  </div>
+</div>
+
+<div id="previewModal" class="modal">
+  <div class="modal-content preview-modal">
+
+    <div class="preview-header">
+      <h3>Preview</h3>
+      <button class="modal-close" onclick="closePreview()">✕</button>
+    </div>
+
+    <div id="previewContent" class="preview-body"></div>
+
+  </div>
+</div>
+
+<div id="loadingPopup" class="loading-popup hidden">
+    Preparing download...
+</div>
+
+<script src="file-icons.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/prismjs/themes/prism.css" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/prismjs/prism.js"></script>
+<script src="preview.js"></script>
+<script>
+
+
+let currentFolderId = null;
+let currentFolders = [];
+let currentFiles = [];
+let currentSortField = null;
+let currentSortAsc = true;
+let allFoldersFlat = [];
+let currentView = "storage";
+let isRightClick = false;
+
+/* ==========================================================
+   CLIPBOARD STATE (CUT / COPY / UNDO)
+========================================================== */
+let clipboardItems = [];
+let clipboardMode = null;
+let undoStack = [];
+let clipboardSourceMap = new Map();
+
+/* ==========================================================
+  SIDEBAR FUNCTIONS
+========================================================== */
+function toggleFolderInput() {
+
+const form = document.getElementById("createFolderForm");
+
+if (form.style.display === "none" || form.style.display === "") {
+
+form.style.display = "block";
+
+const input = form.querySelector("input[name='folderName']");
+input.focus();
+input.select();
+
+} else {
+
+form.style.display = "none";
+
+}
+
+}
+
+async function createFolderInstant(){
+
+
+    const res = await fetch("/create-folder", {
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json"
+        },
+        body: JSON.stringify({
+            folderName:"New Folder",
+            parentId: currentFolderId
+        })
+    });
+
+    if(!res.ok){
+        alert("Folder creation failed.");
+        return;
+    }
+
+    const result = await res.json();
+
+    await loadStorage(currentFolderId);
+
+    openRenameModal("folder", result.id, "New Folder");
+}
+
+document.getElementById("fileUpload").addEventListener("change", function() {
+this.closest("form").submit();
+});
+
+document.querySelector("#createFolderForm input").addEventListener("keydown", function(e){
+
+if(e.key === "Enter"){
+this.closest("form").submit();
+}
+
+});
+
+document.getElementById("createFolderForm").addEventListener("submit", () => {
+
+setTimeout(()=>{
+document.getElementById("createFolderForm").style.display="none";
+},200);
+
+});
+
+/* ==========================================================
+   USER INFO
+========================================================== */
+
+async function loadUser() {
+    const res = await fetch("/me");
+    const user = await res.json();
+    document.getElementById("userInfo").innerText =
+        `Logged in as: ${user.username} (${user.role})`;
+}
+
+/* ==========================================================
+   LOAD STORAGE
+========================================================== */
+
+
+async function loadStorage(folderId = null) {
+  clearSelection();
+
+lastSelectedIndex = null;
+  document.getElementById("uploadFileForm").style.display = "block";
+
+    currentView = "storage";
+    if (currentSortField === null) {
+    currentSortField = "updated_at";
+    currentSortAsc = false;
+}
+    currentFolderId = folderId;
+    const table = document.getElementById("storageTable");
+	const breadcrumb = document.getElementById("breadcrumb");
+    table.innerHTML = "";
+
+    // Set hidden inputs
+    document.getElementById("folderIdInput").value = folderId || "";
+    document.getElementById("parentFolderInput").value = folderId || "";
+
+/* ==========================================================
+   BREADCRUMB
+========================================================== */
+
+let html = `<span class="breadcrumb-root"
+                    data-id=""
+                    style="cursor:pointer;color:blue;">
+                    Storage
+                </span>`;
+
+if (folderId) {
+    const pathRes = await fetch(`/folder-path/${folderId}`);
+    const path = await pathRes.json();
+
+    // Reverse so root → current
+    path.reverse();
+
+    path.forEach(folder => {
+        html += ` > <span class="breadcrumb-folder"
+                        data-id="${folder.id}"
+                        style="cursor:pointer;color:blue;">
+                        ${folder.name}
+                   </span>`;
+    });
+}
+
+breadcrumb.innerHTML = html;
+
+
+/* ========================
+   CLICK EVENTS
+======================== */
+
+document.querySelectorAll(".breadcrumb-root").forEach(el => {
+    el.addEventListener("click", () => loadRoot());
+});
+
+document.querySelectorAll(".breadcrumb-folder").forEach(el => {
+    el.addEventListener("click", function() {
+        openFolder(this.dataset.id);
+    });
+});
+
+document.getElementById("fileUpload").addEventListener("change", function() {
+    this.closest("form").submit();
+});
+
+
+/* ========================
+   DRAG & DROP EVENTS
+======================== */
+
+document.querySelectorAll(".breadcrumb-root, .breadcrumb-folder").forEach(el => {
+
+    el.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        el.style.backgroundColor = "#e6f0ff";
+    });
+
+    el.addEventListener("dragleave", () => {
+        el.style.backgroundColor = "";
+    });
+
+    el.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        el.style.backgroundColor = "";
+
+const bulkData = e.dataTransfer.getData("bulk");
+if (!bulkData) return;
+
+const items = JSON.parse(bulkData);
+
+
+
+        const targetFolderId = el.dataset.id || null;
+
+        try {
+
+          for (const item of items) {
+
+              if (item.fileId) {
+                  const fileResponse = await fetch(`/move-file/${item.fileId}`, {
+                      method: "POST",
+                      headers: {
+                          "Content-Type": "application/json",
+                          "Accept": "application/json"
+                      },
+                      body: JSON.stringify({ newFolderId: targetFolderId })
+                  });
+
+                  const fileResult = await fileResponse.json();
+
+                  if (fileResult.copied) {
+                      alert("Shared file copied to your storage.");
+                  }
+              }
+
+              if (item.folderId) {
+
+                if (item.folderId == targetFolderId) continue;
+
+                if (isDescendantFolder(item.folderId, targetFolderId)) {
+                    alert("Cannot move folder into its own child.");
+                    continue;
+                }
+
+                  const folderResponse = await fetch(`/move-folder/${item.folderId}`, {
+                      method: "POST",
+                      headers: {
+                          "Content-Type": "application/json",
+                          "Accept": "application/json"
+                      },
+                      body: JSON.stringify({ newParentId: targetFolderId })
+                  });
+
+                  const folderResult = await folderResponse.json();
+
+                  if (!folderResponse.ok) {
+                      alert(folderResult.message || "Move blocked.");
+                      return;
+                  }
+              }
+          }
+
+const container = document.querySelector(".table-scroll")
+const scrollPos = container.scrollTop;
+
+await loadStorage(currentFolderId);
+
+container.scrollTop = scrollPos;
+        } catch (err) {
+            console.error(err);
+            alert("Move failed");
+        }
+    });
+
+});
+
+    // Load folders for current level
+    let folderUrl = "/folders";
+    if (folderId) folderUrl += "?parentId=" + folderId;
+
+    const folderRes = await fetch(folderUrl);
+    currentFolders = await folderRes.json();
+
+    // Load files
+    let fileUrl = "/files";
+    if (folderId) fileUrl += "?folderId=" + folderId;
+
+    const fileRes = await fetch(fileUrl);
+    currentFiles = await fileRes.json();
+
+	const allRes = await fetch("/all-folders");
+	allFoldersFlat = await allRes.json();
+
+    applySearch();
+}
+
+/* ==========================================================
+  MOVE FILE
+========================================================== */
+
+function buildFolderTree(folders) {
+    const map = {};
+    const roots = [];
+
+    folders.forEach(f => {
+        f.children = [];
+        map[f.id] = f;
+    });
+
+    folders.forEach(f => {
+        if (f.parent_id) {
+            if (map[f.parent_id]) {
+                map[f.parent_id].children.push(f);
+            }
+        } else {
+            roots.push(f);
+        }
+    });
+
+    return roots;
+}
+
+function isDescendantFolder(sourceId, targetId) {
+
+    if (!targetId) return false;
+
+    let current = allFoldersFlat.find(f => f.id == targetId);
+
+    while (current) {
+
+        if (current.parent_id == sourceId) return true;
+
+        current = allFoldersFlat.find(f => f.id == current.parent_id);
+    }
+
+    return false;
+}
+
+function buildSelectOptions(nodes, depth = 0) {
+    let html = "";
+
+    nodes.forEach(node => {
+        const indent = "&nbsp;".repeat(depth * 4);
+        html += `<option value="${node.id}">
+                    ${indent}${node.name}
+                 </option>`;
+
+        if (node.children.length > 0) {
+            html += buildSelectOptions(node.children, depth + 1);
+        }
+    });
+
+    return html;
+}
+/* ==========================================================
+   NAVIGATION
+========================================================== */
+
+function openFolder(id) {
+    loadStorage(id);
+}
+
+function loadRoot() {
+
+document.getElementById("breadcrumb").style.display = "block";
+
+document.getElementById("createFolderForm").style.display = "none";
+document.getElementById("uploadFileForm").style.display = "block";
+
+loadStorage(null);
+
+}
+/* ==========================================================
+   SORTING
+========================================================== */
+function setSort(field) {
+    if (currentSortField === field) {
+        currentSortAsc = !currentSortAsc;
+    } else {
+        currentSortField = field;
+        currentSortAsc = true;
+    }
+    applySearch();
+}
+
+/* ==========================================================
+   SEARCH + RENDER
+========================================================== */
+function applySearch() {
+
+    const search = document.getElementById("searchInput").value.toLowerCase();
+    const table = document.getElementById("storageTable");
+    table.innerHTML = "";
+
+    let sortedFolders = currentFolders.filter(f =>
+        f.name.toLowerCase().includes(search)
+    );
+
+    let sortedFiles = currentFiles.filter(f =>
+        f.filename.toLowerCase().includes(search)
+    );
+    let combined = [
+        ...sortedFolders.map(folder => ({
+            ...folder,
+            itemType: "folder"
+        })),
+        ...sortedFiles.map(file => ({
+            ...file,
+            itemType: "file"
+        }))
+    ];
+
+      if (currentSortField) {
+
+          combined.sort((a, b) => {
+
+              let valA;
+              let valB;
+
+              if (currentSortField === "name") {
+                  valA = a.itemType === "folder" ? a.name : a.filename;
+                  valB = b.itemType === "folder" ? b.name : b.filename;
+              }
+
+              else if (currentSortField === "type") {
+                  valA = a.itemType === "folder"
+                      ? "Folder"
+                      : getFileType(a.filename);
+
+                  valB = b.itemType === "folder"
+                      ? "Folder"
+                      : getFileType(b.filename);
+              }
+
+              else if (currentSortField === "size") {
+                  valA = a.size || 0;
+                  valB = b.size || 0;
+
+                  return currentSortAsc
+                      ? valA - valB
+                      : valB - valA;
+              }
+
+              else if (currentSortField === "updated_at") {
+                  valA = new Date(a.updated_at || a.created_at).getTime();
+                  valB = new Date(b.updated_at || b.created_at).getTime();
+
+                  return currentSortAsc
+                      ? valA - valB
+                      : valB - valA;
+              }
+
+              else {
+                  valA = a[currentSortField] || "";
+                  valB = b[currentSortField] || "";
+              }
+
+              return currentSortAsc
+                  ? String(valA).localeCompare(String(valB))
+                  : String(valB).localeCompare(String(valA));
+          });
+
+      }
+      if (combined.length === 0) {
+          table.innerHTML = `
+              <tr class="empty-row">
+                  <td colspan="5" class="empty-cell">
+                      📂 This storage is empty — drop files here or upload from sidebar.
+                  </td>
+              </tr>
+          `;
+          return;
+      }
+    // Render folders first
+    combined.forEach(item => {
+
+    if (item.itemType === "folder") {
+
+    const folder = item;
+        const row = document.createElement("tr");
+/* ==========================================================
+FOLDER ROW CONTEXT MENU
+========================================================== */
+		row.addEventListener("dblclick", () => {
+        openFolder(folder.id);
+});
+
+row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();   // ← ADD THIS
+
+const id = row.dataset.fileId || row.dataset.folderId;
+
+if (!selectedItems.has(id)) {
+    clearSelection();
+    selectRow(row);
+}
+
+    const items = [];
+    // Clipboard actions
+    items.push({
+        label: "Refresh",
+        action: async () => {
+            await loadStorage(currentFolderId);
+        }
+    });
+    items.push({
+        label: "Cut",
+        action: () => {
+          clipboardItems = selectedItems.size > 0
+              ? Array.from(selectedItems, ([id, type]) => ({ id, type }))
+              : [{ id: folder.id, type: "folder" }];
+
+          clipboardMode = "cut";
+          clipboardSourceMap.clear();
+
+          for (const item of clipboardItems) {
+
+              if (item.type === "file") {
+                  const file = currentFiles.find(f => f.id == item.id);
+
+                  clipboardSourceMap.set(`file-${item.id}`, {
+                      from: file ? file.folder_id : null
+                  });
+              }
+
+              if (item.type === "folder") {
+                  const folderRef = currentFolders.find(f => f.id == item.id);
+
+                  clipboardSourceMap.set(`folder-${item.id}`, {
+                      from: folderRef ? folderRef.parent_id : null
+                  });
+              }
+
+          }
+          document.querySelectorAll("#storageTable tr").forEach(r =>
+    r.classList.remove("cut-item")
+);
+
+for (const item of clipboardItems) {
+    const row = document.querySelector(
+        `[data-file-id="${item.id}"], [data-folder-id="${item.id}"]`
+    );
+    if (row) row.classList.add("cut-item");
+
+}
+        }
+    });
+
+    items.push({
+        label: "Copy",
+        action: () => {
+          clipboardItems = selectedItems.size > 0
+              ? Array.from(selectedItems, ([id, type]) => ({ id, type }))
+              : [{ id: folder.id, type: "folder" }];
+
+          clipboardMode = "copy";
+          clipboardSourceMap.clear();
+          document.querySelectorAll("#storageTable tr").forEach(r =>
+    r.classList.remove("cut-item")
+);
+
+        }
+    });
+// Permission-gated actions
+    if (folder.user_permission !== "read") {
+        items.push({
+            label: "Rename",
+            action: () => openRenameModal("folder", folder.id, folder.name)
+        });
+    }
+
+    if (folder.user_permission === "owner" || folder.user_permission === "full") {
+
+
+items.push({
+    label: "Delete",
+action: async () => {
+
+    if (!confirm("Delete selected items?")) return;
+
+    const operations = [];
+
+    for (const [id, type] of selectedItems) {
+
+        if (type === "file") {
+            operations.push(fetch(`/delete-file/${id}`, { method: "POST" }));
+        }
+
+        if (type === "folder") {
+            operations.push(fetch(`/delete-folder/${id}`, { method: "POST" }));
+        }
+    }
+
+    await Promise.all(operations);
+
+    clearSelection();
+    await loadStorage(currentFolderId);
+}
+});
+    }
+// Clipboard target actions (paste / undo)
+    if (clipboardItems.length) {
+
+      if (undoStack.length) {
+          items.push({
+              label: "Undo",
+              action: async () => {
+                  await performUndo();
+              }
+          });
+      }
+
+        items.push({
+            label: "Paste",
+            action: async () => {
+// Execute clipboard into target folder
+                for (const item of clipboardItems) {
+                  if (item.type === "folder") {
+
+                      if (item.id == folder.id) {
+                          alert("Cannot paste folder into itself.");
+                          continue;
+                      }
+
+                      if (isDescendantFolder(item.id, folder.id)) {
+                          alert("Cannot paste folder into its own child.");
+                          continue;
+                      }
+                  }
+                    if (clipboardMode === "cut") {
+                      if (item.type === "file") {
+
+                          const source = clipboardSourceMap.get(`file-${item.id}`);
+// Record original location before move
+                          undoStack.push({
+                              type: "file",
+                              id: item.id,
+                              from: source ? source.from : null,
+                              to: folder.id
+                          });
+
+                            await fetch(`/move-file/${item.id}`, {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                    "Accept": "application/json"
+                                },
+                                body: JSON.stringify({
+                                    newFolderId: folder.id
+                                })
+                            });
+                        }
+
+                        if (item.type === "folder") {
+
+                            const source = clipboardSourceMap.get(`folder-${item.id}`);
+// Record original location before move
+                            undoStack.push({
+                                type: "folder",
+                                id: item.id,
+                                from: source ? source.from : null,
+                                to: folder.id
+                            });
+
+                            await fetch(`/move-folder/${item.id}`, {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                    "Accept": "application/json"
+                                },
+                                body: JSON.stringify({
+                                    newParentId: folder.id
+                                })
+                            });
+                        }
+                    }
+
+                    if (clipboardMode === "copy") {
+
+                        if (item.type === "file") {
+                            await fetch(`/copy-file/${item.id}`, {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                    "Accept": "application/json"
+                                },
+                                body: JSON.stringify({
+                                    newFolderId: folder.id
+                                })
+                            });
+                        }
+
+                        if (item.type === "folder") {
+                          const res = await fetch(`/copy-folder/${item.id}`, {
+                              method: "POST",
+                              headers: {
+                                  "Content-Type": "application/json",
+                                  "Accept": "application/json"
+                              },
+                              body: JSON.stringify({
+                                  newFolderId: folder.id
+                              })
+                          });
+
+                          const result = await res.json();
+
+                          if (!res.ok) {
+                              alert(result.message || "Folder copy blocked.");
+                              continue;
+                          }
+                        }
+                    }
+                }
+
+                if (clipboardMode === "cut") {
+                    clipboardItems = [];
+                    clipboardMode = null;
+
+                    document.querySelectorAll("#storageTable tr").forEach(r =>
+                        r.classList.remove("cut-item")
+                    );
+                }
+
+                await loadStorage(currentFolderId);
+                clipboardSourceMap.clear();
+            }
+        });
+    }
+// Navigation
+
+items.push({
+    label: "Download",
+    action: () => downloadFolder(folder.id)
+});
+    items.push({
+        label: "Open",
+        action: () => openFolder(folder.id)
+    });
+
+    showContextMenu(e.clientX, e.clientY, items);
+});
+
+		row.dataset.folderId = folder.id;
+
+    if (["owner","read","write","full"].includes(folder.user_permission)) {
+        row.setAttribute("draggable", true);
+    }
+// Internal drag payload generation
+row.addEventListener("dragstart", (e) => {
+
+  isMouseDown = false;
+isDraggingMarquee = false;
+
+    let payload = [];
+
+    const id = row.dataset.fileId || row.dataset.folderId;
+// Multi-select drag uses full selection, otherwise single item
+    if (selectedItems.has(id)){
+
+for (const [selectedId, type] of selectedItems) {
+
+    payload.push({
+        fileId: type === "file" ? selectedId : null,
+        folderId: type === "folder" ? selectedId : null
+    });
+}
+
+    } else {
+
+        const isFile = currentFiles.some(f => f.id == id);
+
+        payload.push({
+            fileId: isFile ? id : null,
+            folderId: isFile ? null : id
+        });
+    }
+
+    e.dataTransfer.setData("bulk", JSON.stringify(payload));
+    e.dataTransfer.effectAllowed = "move";
+});
+
+
+row.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    row.style.backgroundColor = "#e6f0ff";
+});
+
+row.addEventListener("dragleave", () => {
+    row.style.backgroundColor = "";
+});
+// Drop into folder row target
+row.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    row.style.backgroundColor = "";
+
+const bulkData = e.dataTransfer.getData("bulk");
+if (!bulkData) return;
+
+const items = JSON.parse(bulkData);
+
+    try {
+
+      for (const item of items) {
+
+          if (item.fileId) {
+              const fileResponse = await fetch(`/move-file/${item.fileId}`, {
+                  method: "POST",
+                  headers: {
+                      "Content-Type": "application/json",
+                      "Accept": "application/json"
+                  },
+                  body: JSON.stringify({ newFolderId: folder.id })
+              });
+
+              const fileResult = await fileResponse.json();
+
+              if (fileResult.copied) {
+                  alert("Shared file copied to your storage.");
+              }
+          }
+
+          if (item.folderId) {
+
+            if (item.folderId == folder.id) continue;
+
+            if (isDescendantFolder(item.folderId, folder.id)) {
+                alert("Cannot move folder into its own child.");
+                continue;
+            }
+
+              const folderResponse = await fetch(`/move-folder/${item.folderId}`, {
+                  method: "POST",
+                  headers: {
+                      "Content-Type": "application/json",
+                      "Accept": "application/json"
+                  },
+                  body: JSON.stringify({ newParentId: folder.id })
+              });
+
+              const folderResult = await folderResponse.json();
+
+              if (!folderResponse.ok) {
+                  alert(folderResult.message || "Move blocked.");
+                  return;
+              }
+          }
+      }
+
+
+
+const container = document.querySelector(".table-scroll");
+const scrollPos = container.scrollTop;
+
+await loadStorage(currentFolderId);
+
+container.scrollTop = scrollPos;
+
+    } catch (err) {
+        console.error(err);
+        alert("Move failed");
+    }
+});
+        row.innerHTML = `
+        <td class="name-cell"
+        title="${folder.name}
+        Size: ${formatSize(folder.size || 0)}
+        Created: ${new Date(folder.created_at).toLocaleString()}
+        Modified: ${new Date(folder.updated_at || folder.created_at).toLocaleString()}">
+<span class="file-icon"><i class="fa-solid fa-folder"></i></span>
+            <span class="file-name">${folder.name}</span>
+        </td>
+<td>
+${folder.username || "-"}
+${folder.user_permission !== "owner"
+? `<span class="perm-badge">${folder.user_permission}</span>`
+: ""}
+</td>
+            <td>${new Date(folder.updated_at || folder.created_at).toLocaleDateString()}</td>
+            <td>Folder</td>
+            <td>${formatSize(folder.size || 0)}</td>
+
+        `;
+        table.appendChild(row);
+}
+    // Render files
+    else if (item.itemType === "file") {
+
+    const file = item;
+    const row = document.createElement("tr");
+
+/* ==========================================================
+FILE ROW INTERACTION
+========================================================== */
+
+	row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+	e.stopPropagation();
+
+const id = row.dataset.fileId || row.dataset.folderId;
+
+if (!selectedItems.has(id)){
+    clearSelection();
+    selectRow(row);
+}
+
+    const items = [];
+// Clipboard actions
+items.push({
+    label: "Refresh",
+    action: async () => {
+        await loadStorage(currentFolderId);
+    }
+});
+    items.push({
+        label: "Cut",
+        action: () => {
+          clipboardItems = selectedItems.size > 0
+              ? Array.from(selectedItems, ([id, type]) => ({ id, type }))
+              : [{ id: file.id, type: "file" }];
+
+          clipboardMode = "cut";
+          clipboardSourceMap.clear();
+
+          for (const item of clipboardItems) {
+
+              if (item.type === "file") {
+                  const fileRef = currentFiles.find(f => f.id == item.id);
+
+                  clipboardSourceMap.set(`file-${item.id}`, {
+                      from: fileRef ? fileRef.folder_id : null
+                  });
+              }
+
+              if (item.type === "folder") {
+                  const folderRef = currentFolders.find(f => f.id == item.id);
+
+                  clipboardSourceMap.set(`folder-${item.id}`, {
+                      from: folderRef ? folderRef.parent_id : null
+                  });
+              }
+
+          }
+          document.querySelectorAll("#storageTable tr").forEach(r =>
+    r.classList.remove("cut-item")
+);
+
+for (const item of clipboardItems) {
+    const row = document.querySelector(
+        `[data-file-id="${item.id}"], [data-folder-id="${item.id}"]`
+    );
+    if (row) row.classList.add("cut-item");
+
+    if (item.type === "folder") {
+
+    if (item.id == currentFolderId) {
+        alert("Cannot paste folder into itself.");
+        continue;
+    }
+
+    if (isDescendantFolder(item.id, currentFolderId)) {
+        alert("Cannot paste folder into its own child.");
+        continue;
+    }
+}
+}
+        }
+    });
+
+    items.push({
+        label: "Copy",
+        action: () => {
+          clipboardItems = selectedItems.size > 0
+              ? Array.from(selectedItems, ([id, type]) => ({ id, type }))
+              : [{ id: file.id, type: "file" }];
+
+          clipboardMode = "copy";
+          clipboardSourceMap.clear();
+          document.querySelectorAll("#storageTable tr").forEach(r =>
+    r.classList.remove("cut-item")
+);
+        }
+    });
+
+// File actions
+    items.push({
+        label: "Download",
+        action: () => window.location.href = `/download/${file.id}`
+    });
+
+    items.push({
+        label: "Versions",
+        action: () => viewVersions(file.id)
+    });
+
+    if (file.user_permission !== "read") {
+        items.push({
+            label: "Rename",
+action: () => openRenameModal("file", file.id, file.filename)
+        });
+    }
+
+
+// Permission-gated destructive actions
+
+    if (file.user_permission === "owner" || file.user_permission === "full") {
+        items.push({
+            label: "Delete",
+action: async () => {
+
+    if (!confirm("Delete selected items?")) return;
+
+    const operations = [];
+
+    for (const [id, type] of selectedItems) {
+
+        if (type === "file") {
+            operations.push(fetch(`/delete-file/${id}`, { method: "POST" }));
+        }
+
+        if (type === "folder") {
+            operations.push(fetch(`/delete-folder/${id}`, { method: "POST" }));
+        }
+    }
+
+    await Promise.all(operations);
+
+    clearSelection();
+    await loadStorage(currentFolderId);
+}
+        });
+    }
+
+    showContextMenu(e.clientX, e.clientY, items);
+});
+if (["owner","read","write","full"].includes(file.user_permission)) {
+    row.setAttribute("draggable", true);
+}
+
+row.addEventListener("dragstart", (e) => {
+
+    let payload = [];
+
+    const id = row.dataset.fileId || row.dataset.folderId;
+// Multi-select drag uses full selection, otherwise single item
+    if (selectedItems.has(id)) {
+
+for (const [selectedId, type] of selectedItems) {
+
+    payload.push({
+        fileId: type === "file" ? selectedId : null,
+        folderId: type === "folder" ? selectedId : null
+    });
+}
+
+    } else {
+
+        const isFile = currentFiles.some(f => f.id == id);
+
+        payload.push({
+            fileId: isFile ? id : null,
+            folderId: isFile ? null : id
+        });
+    }
+
+    e.dataTransfer.setData("bulk", JSON.stringify(payload));
+    e.dataTransfer.effectAllowed = "move";
+});
+
+    row.dataset.fileId = file.id;
+    row.addEventListener("dblclick", () => {
+      openPreview(file);
+  });
+        row.innerHTML = `
+        <td class="name-cell"
+        title="${file.filename}
+        Size: ${formatSize(file.size)}
+        Created: ${new Date(file.created_at).toLocaleString()}
+        Modified: ${new Date(file.updated_at || file.created_at).toLocaleString()}">
+            <span class="file-icon">${getFileIcon(file.filename)}</span>
+            <span class="file-name">${file.filename}</span>
+        </td>
+<td>
+${file.username || "-"}
+${file.user_permission !== "owner"
+? `<span class="perm-badge">${file.user_permission}</span>`
+: ""}
+</td>
+            <td>${new Date(file.updated_at || file.created_at).toLocaleDateString()}</td>
+            <td>${getFileType(file.filename)}</td>
+            <td>${formatSize(file.size)}</td>
+
+        `;
+        table.appendChild(row);
+  }
+});
+	attachCurrentFolderToForms();
+}
+// Synchronize hidden folder state across all forms
+function attachCurrentFolderToForms() {
+    document.querySelectorAll("form").forEach(form => {
+        let existing = form.querySelector("input[name='currentFolderId']");
+        if (!existing) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "currentFolderId";
+            input.value = currentFolderId || "";
+            form.appendChild(input);
+        } else {
+            existing.value = currentFolderId || "";
+        }
+    });
+}
+
+
+
+/* ==========================================================
+   TRASH VIEW
+========================================================== */
+async function loadTrash() {
+    currentView = "trash";
+    if (currentSortField === null) {
+    currentSortField = "uploaded_at";
+    currentSortAsc = false;
+}
+    clearSelection();
+    document.getElementById("breadcrumb").style.display = "block";
+    document.getElementById("createFolderForm").style.display = "none";
+    document.getElementById("uploadFileForm").style.display = "none";
+
+
+	document.getElementById("breadcrumb").innerHTML = `
+    Trash
+    <form method="POST" action="/empty-trash" style="display:inline; margin-left:20px;">
+    <button class="empty-trash-btn"
+    onclick="return confirm('Permanently delete ALL items in trash?')"
+    type="submit">
+    Empty Trash
+    </button>
+    </form>
+`;
+
+    const table = document.getElementById("storageTable");
+    table.innerHTML = "";
+
+    const res = await fetch("/trash");
+    const data = await res.json();
+
+    currentFolders = data.folders || [];
+    currentFiles = data.files || [];
+
+    renderTrash();
+}
+
+function renderTrash() {
+    const table = document.getElementById("storageTable");
+    table.innerHTML = "";
+    if (currentFolders.length === 0 && currentFiles.length === 0) {
+    table.innerHTML = `
+        <tr class="empty-row">
+            <td colspan="5" class="empty-cell">
+                🗑 Trash is empty.
+            </td>
+        </tr>
+    `;
+    return;
+}
+    let combined = [
+        ...currentFolders.map(folder => ({
+            ...folder,
+            itemType: "folder"
+        })),
+        ...currentFiles.map(file => ({
+            ...file,
+            itemType: "file"
+        }))
+    ];
+
+    combined.sort((a, b) => {
+        return new Date(b.deleted_at).getTime() - new Date(a.deleted_at).getTime();
+    });
+
+    // Render deleted folders
+    combined.forEach(item => {
+
+    if (item.itemType === "folder") {
+
+    const folder = item;
+        const row = document.createElement("tr");
+        row.setAttribute("draggable", true);
+        row.dataset.folderId = folder.id;
+        row.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("bulk", JSON.stringify([
+        { folderId: folder.id, fileId: null }
+    ]));
+});
+
+row.innerHTML = `
+<td>
+<span class="file-icon"><i class="fa-solid fa-folder"></i></span>
+  <span class="file-name">${folder.name}</span>
+</td>
+<td>--</td>
+<td>${new Date(folder.deleted_at).toLocaleString()}</td>
+<td>Folder</td>
+<td>--</td>
+`;
+        table.appendChild(row);
+        row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+
+    const id = row.dataset.fileId || row.dataset.folderId;
+
+    if (!selectedItems.has(id)) {
+        clearSelection();
+        selectRow(row);
+    }
+    showContextMenu(e.clientX, e.clientY, [
+        {
+            label:"Restore",
+            action:()=>fetch(`/restore-folder/${folder.id}`,{method:"POST"})
+                    .then(()=>loadTrash())
+        },
+        {
+            label:"Delete Forever",
+            action:()=>fetch(`/permanent-delete-folder/${folder.id}`,{method:"POST"})
+                    .then(()=>loadTrash())
+        }
+    ]);
+});
+}
+
+    // Render deleted files
+    else if (item.itemType === "file") {
+
+    const file = item;
+        const row = document.createElement("tr");
+        row.setAttribute("draggable", true);
+        row.dataset.fileId = file.id;
+        row.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("bulk", JSON.stringify([
+        { fileId: file.id, folderId: null }
+    ]));
+});
+
+        row.innerHTML = `
+        <td>
+          <span class="file-icon">${getFileIcon(file.filename)}</span>
+          <span class="file-name">${file.filename}</span>
+        </td>
+        <td>--</td>
+        <td>${new Date(file.deleted_at).toLocaleString()}</td>
+        <td>${getFileType(file.filename)}</td>
+        <td>${formatSize(file.size || 0)}</td>
+        `;
+        table.appendChild(row);
+        row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+
+    clearSelection();
+    selectRow(row);
+
+    showContextMenu(e.clientX, e.clientY, [
+        {
+            label:"Restore",
+            action:()=>fetch(`/restore-file/${file.id}`,{method:"POST"})
+                    .then(()=>loadTrash())
+        },
+        {
+            label:"Delete Forever",
+            action:()=>fetch(`/permanent-delete-file/${file.id}`,{method:"POST"})
+                    .then(()=>loadTrash())
+        }
+    ]);
+});
+}
+
+});
+}
+/* ==========================================================
+   FILE HISTORY + VERSIONING
+========================================================== */
+async function viewHistory(fileId) {
+    const res = await fetch(`/file-history/${fileId}`);
+    const logs = await res.json();
+
+    let message = logs.map(log =>
+        `${log.created_at} - ${log.username || "System"} - ${log.action} - ${log.details || ""}`
+    ).join("\n");
+
+    alert(message || "No history.");
+}
+
+async function viewVersions(fileId) {
+
+    const res = await fetch(`/file-versions/${fileId}`);
+    const versions = await res.json();
+
+    if (!versions.length) {
+        alert("No previous versions.");
+        return;
+    }
+
+    let message = "Version History:\n\n";
+
+    versions.forEach((v, index) => {
+        message += `${index + 1}. Version ${v.version_number} | `
+            + `${new Date(v.created_at).toLocaleString()} | `
+            + `${formatSize(v.size)}\n`;
+    });
+
+    message += "\nType number to RESTORE\n";
+    message += "Type d<number> to DOWNLOAD\n";
+    message += "Example: 1  OR  d1\n";
+
+    const input = prompt(message);
+
+    if (!input) return;
+
+    // DOWNLOAD (d1, d2, etc.)
+    if (input.startsWith("d")) {
+        const index = parseInt(input.substring(1)) - 1;
+
+        if (versions[index]) {
+            window.location.href = `/download-version/${versions[index].id}`;
+        } else {
+            alert("Invalid selection.");
+        }
+
+        return;
+    }
+
+    // RESTORE (1, 2, etc.)
+    const index = parseInt(input) - 1;
+
+    if (!versions[index]) {
+        alert("Invalid selection.");
+        return;
+    }
+
+    const confirmRestore = confirm(
+        `Restore Version ${versions[index].version_number}?\n\nThis will replace the current file.`
+    );
+
+    if (!confirmRestore) return;
+
+    const restoreRes = await fetch(`/restore-version/${versions[index].id}`, {
+        method: "POST"
+    });
+
+    if (restoreRes.ok) {
+        alert("Version restored successfully.");
+        location.reload();
+    } else {
+        alert("Restore failed.");
+    }
+}
+
+/* ==========================================================
+UNDO ENGINE (MOVE REVERSAL STACK)
+========================================================== */
+
+async function performUndo() {
+
+    if (!undoStack.length) {
+        alert("Nothing to undo.");
+        return;
+    }
+
+    const last = undoStack.pop();
+
+    if (last.type === "file") {
+        await fetch(`/move-file/${last.id}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify({
+                newFolderId: last.from
+            })
+        });
+    }
+
+    if (last.type === "folder") {
+        await fetch(`/move-folder/${last.id}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify({
+                newParentId: last.from
+            })
+        });
+    }
+
+    await loadStorage(currentFolderId);
+clipboardSourceMap.clear();
+}
+/* ==========================================================
+   UTIL
+========================================================== */
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+
+/* ==========================================================
+   GLOBAL DRAG & DROP UPLOAD
+========================================================== */
+
+document.addEventListener("dragover", (e) => {
+    const hasFiles = e.dataTransfer.types.includes("Files");
+
+    if (!hasFiles) return; // ignore internal drags
+
+    e.preventDefault();
+
+    if (currentView !== "storage") return;
+
+    document.getElementById("drop-zone").classList.add("dragover");
+});
+
+document.addEventListener("dragleave", (e) => {
+    if (currentView !== "storage") return;
+    document.getElementById("drop-zone").classList.remove("dragover");
+});
+
+document.addEventListener("drop", async (e) => {
+    e.preventDefault();
+
+    if (currentView !== "storage") return;
+
+    const dropZone = document.getElementById("drop-zone");
+    dropZone.classList.remove("dragover");
+
+const internalBulk = e.dataTransfer.getData("bulk");
+if (internalBulk) return;
+
+    const files = e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+
+    const formData = new FormData();
+
+    for (let i = 0; i < files.length; i++) {
+        formData.append("file", files[i]);
+    }
+
+    if (currentFolderId) {
+        formData.append("folderId", currentFolderId);
+        formData.append("currentFolderId", currentFolderId);
+    }
+
+    const xhr = new XMLHttpRequest();
+
+    xhr.upload.addEventListener("progress", function(e) {
+        if (e.lengthComputable) {
+            const percent = (e.loaded / e.total) * 100;
+            document.getElementById("uploadProgressContainer").style.display = "block";
+            document.getElementById("uploadProgress").value = percent;
+        }
+    });
+
+    xhr.onreadystatechange = async function() {
+
+        if (xhr.readyState === 4 && xhr.status === 200) {
+
+            document.getElementById("uploadProgressContainer").style.display = "none";
+
+            const container = document.querySelector(".table-scroll");
+            const scrollPos = container.scrollTop;
+
+            await loadStorage(currentFolderId);
+
+            container.scrollTop = scrollPos;
+        }
+    };
+
+    xhr.open("POST", "/upload");
+
+    xhr.onload = async function () {
+
+        if (xhr.status === 200) {
+
+            document.getElementById("drop-zone").classList.remove("dragover");
+
+            const container = document.querySelector(".table-scroll");
+            const scrollPos = container.scrollTop;
+
+            await fetch("/files" + (currentFolderId ? `?folderId=${currentFolderId}` : ""));
+            await loadStorage(currentFolderId);
+
+            container.scrollTop = scrollPos;
+        }
+    };
+
+    xhr.send(formData);
+});
+
+
+
+/* ==========================================================
+   DRAG TO TRASH
+========================================================== */
+
+const trashBtn = document.getElementById("trashBtn");
+
+const rootBtn = document.getElementById("rootBtn");
+
+rootBtn.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    rootBtn.style.backgroundColor = "#e6f0ff";
+});
+
+rootBtn.addEventListener("dragleave", () => {
+    rootBtn.style.backgroundColor = "";
+});
+
+rootBtn.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    rootBtn.style.backgroundColor = "";
+
+    const bulkData = e.dataTransfer.getData("bulk");
+    if (!bulkData) return;
+
+    const items = JSON.parse(bulkData);
+
+    try {
+
+        for (const item of items) {
+
+            if (item.fileId) {
+                await fetch(`/restore-file/${item.fileId}`, {
+                    method: "POST"
+                });
+            }
+
+            if (item.folderId) {
+                await fetch(`/restore-folder/${item.folderId}`, {
+                    method: "POST"
+                });
+            }
+        }
+
+        clearSelection();
+
+        if (currentView === "trash") {
+            await loadTrash();
+        } else {
+            await loadStorage(currentFolderId);
+        }
+
+    } catch (err) {
+        console.error(err);
+        alert("Restore failed");
+    }
+});
+
+trashBtn.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    trashBtn.style.backgroundColor = "#ffcccc";
+});
+
+trashBtn.addEventListener("dragleave", () => {
+    trashBtn.style.backgroundColor = "";
+});
+
+trashBtn.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    trashBtn.style.backgroundColor = "";
+
+const bulkData = e.dataTransfer.getData("bulk");
+if (!bulkData) return;
+
+const items = JSON.parse(bulkData);
+    if (!confirm("Move to trash?")) return;
+
+    try {
+for (const item of items) {
+
+    if (item.fileId) {
+        await fetch(`/delete-file/${item.fileId}`, { method: "POST" });
+    }
+
+    if (item.folderId) {
+        await fetch(`/delete-folder/${item.folderId}`, { method: "POST" });
+    }
+}
+
+clearSelection();
+await loadStorage(currentFolderId);
+    } catch (err) {
+        console.error(err);
+        alert("Delete failed");
+    }
+});
+/* ==========================================================
+   FOLDER UPLOAD
+========================================================== */
+
+document.getElementById("folderUpload").addEventListener("change", async function (event) {
+
+    const files = event.target.files;
+    if (!files.length) return;
+
+    const formData = new FormData();
+
+    for (let file of files) {
+        formData.append("files", file);
+        formData.append("paths", file.webkitRelativePath);
+    }
+
+    if (currentFolderId) {
+        formData.append("folderId", currentFolderId);
+    }
+
+    const response = await fetch("/upload-folder", {
+        method: "POST",
+        body: formData
+    });
+
+    if (!response.ok) {
+        alert("Folder upload failed");
+        return;
+    }
+
+    alert("Folder uploaded successfully");
+    const container = document.querySelector(".table-scroll");
+    const scrollPos = container.scrollTop;
+
+    await loadStorage(currentFolderId);
+
+    container.scrollTop = scrollPos;
+});
+
+
+/* ==========================================================
+   ZIP UPLOAD
+========================================================== */
+
+document.getElementById("zipUpload").addEventListener("change", async function (event) {
+
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("zipfile", file);
+
+    if (currentFolderId) {
+        formData.append("folderId", currentFolderId);
+    }
+
+    const response = await fetch("/upload-zip", {
+        method: "POST",
+        body: formData
+    });
+
+    if (!response.ok) {
+        alert("ZIP upload failed");
+        return;
+    }
+
+    alert("ZIP uploaded and extracted");
+    const container = document.querySelector(".table-scroll");
+    const scrollPos = container.scrollTop;
+
+    await loadStorage(currentFolderId);
+
+    container.scrollTop = scrollPos;
+});
+
+
+
+/* ==========================================================
+   MULTI-SELECTION SYSTEM 
+========================================================== */
+
+let selectedItems = new Map();
+let lastSelectedIndex = null;
+
+function updateSelectionBar(){
+
+const bar = document.getElementById("selectionBar");
+
+if(selectedItems.size === 0){
+bar.style.display = "none";
+return;
+}
+
+bar.style.display = "flex";
+
+const actions = document.querySelector(".selection-actions");
+
+if (currentView === "trash") {
+actions.innerHTML = `
+<button onclick="selectionRestore()">Restore</button>
+<button onclick="selectionPermanentDelete()">Delete Forever</button>
+<button onclick="clearSelection()">Cancel</button>
+`;
+} else {
+  let canShare = true;
+
+  for (const [id,type] of selectedItems){
+
+  let item = null;
+
+  if(type === "file"){
+  item = currentFiles.find(f => f.id == id);
+  }
+
+  if(type === "folder"){
+  item = currentFolders.find(f => f.id == id);
+  }
+
+  if(!item || item.user_permission !== "owner"){
+  canShare = false;
+  break;
+  }
+
+  }
+
+  actions.innerHTML = `
+  <button onclick="selectionDownload()">Download</button>
+  ${canShare ? `<button onclick="selectionShare()">Share</button>` : ""}
+  <button onclick="selectionMove()">Move</button>
+  <button onclick="selectionDelete()">Delete</button>
+  <button onclick="clearSelection()">Cancel</button>
+  `;
+}
+
+
+let files = 0;
+let folders = 0;
+
+for(const [,type] of selectedItems){
+
+if(type === "file") files++;
+if(type === "folder") folders++;
+
+}
+
+
+document.getElementById("selectionCount").innerText =
+`${selectedItems.size} selected (${folders} folders, ${files} files)`;
+
+}
+// Bulk selection actions
+async function selectionRestore(){
+
+const operations = [];
+
+for(const [id,type] of selectedItems){
+
+if(type==="file"){
+operations.push(fetch(`/restore-file/${id}`,{method:"POST"}));
+}
+
+if(type==="folder"){
+operations.push(fetch(`/restore-folder/${id}`,{method:"POST"}));
+}
+
+}
+
+await Promise.all(operations);
+
+clearSelection();
+await loadTrash();
+}
+
+async function selectionPermanentDelete(){
+
+if(!confirm("Delete permanently?")) return;
+
+const operations = [];
+
+for(const [id,type] of selectedItems){
+
+if(type==="file"){
+operations.push(fetch(`/permanent-delete-file/${id}`,{method:"POST"}));
+}
+
+if(type==="folder"){
+operations.push(fetch(`/permanent-delete-folder/${id}`,{method:"POST"}));
+}
+
+}
+
+await Promise.all(operations);
+
+clearSelection();
+await loadTrash();
+}
+
+
+function getAllRows() {
+    return Array.from(document.querySelectorAll("#storageTable tr"));
+}
+
+// Core selection primitives
+function clearSelection(){
+
+document.querySelectorAll("#storageTable tr")
+.forEach(row=>row.classList.remove("selected"));
+
+selectedItems.clear();
+
+updateSelectionBar();
+
+}
+
+
+function selectRow(row){
+if (row.classList.contains("empty-row")) return;
+row.classList.add("selected");
+
+const fileId = row.dataset.fileId;
+const folderId = row.dataset.folderId;
+
+if(fileId) selectedItems.set(fileId,"file");
+if(folderId) selectedItems.set(folderId,"folder");
+
+updateSelectionBar();
+}
+
+function deselectRow(row){
+
+row.classList.remove("selected");
+
+const fileId = row.dataset.fileId;
+const folderId = row.dataset.folderId;
+
+if(fileId) selectedItems.delete(fileId);
+if(folderId) selectedItems.delete(folderId);
+
+updateSelectionBar();
+}
+
+// Click-driven selection logic
+document.addEventListener("click", function (e) {
+
+    if (isRightClick) {
+        isRightClick = false;
+        return;
+    }
+    const row = e.target.closest("#storageTable tr");
+    if (row && row.classList.contains("empty-row")) {
+        return;
+    }
+
+    if (!row && e.target.closest("#selectionBar")) {
+    return;
+}
+    const rows = getAllRows();
+
+
+    const clickedInsideTable = e.target.closest("#storageTable");
+    const clickedSelectionBar = e.target.closest("#selectionBar");
+    const clickedModal = e.target.closest(".modal");
+
+    if (!clickedInsideTable && !clickedSelectionBar && !clickedModal) {
+
+        // avoid clearing immediately after marquee
+        if (justFinishedMarquee) return;
+
+        clearSelection();
+        lastSelectedIndex = null;
+        return;
+    }
+
+const index = row ? rows.indexOf(row) : -1;
+
+if (!row) {
+    return;
+}
+
+if (e.shiftKey && lastSelectedIndex !== null) {
+
+    clearSelection();
+
+    const start = Math.min(lastSelectedIndex, index);
+    const end   = Math.max(lastSelectedIndex, index);
+
+    for (let i = start; i <= end; i++) {
+        selectRow(rows[i]);
+    }
+
+} else if (e.ctrlKey) {
+
+    const id = row.dataset.fileId || row.dataset.folderId;
+// Multi-select drag uses full selection, otherwise single item
+    if (selectedItems.has(id)){
+        deselectRow(row);
+    } else {
+        selectRow(row);
+    }
+
+    lastSelectedIndex = index;
+
+} else {
+
+    clearSelection();
+    selectRow(row);
+    lastSelectedIndex = index;
+}
+});
+    // Normal click (single select)
+
+/* ==========================================================
+ KEYBOARD SHORTCUTS (CTRL+C / CTRL+X / CTRL+V / CTRL+Z)
+========================================================== */
+    document.addEventListener("keydown", async function (e) {
+// Copy selection
+        if (e.ctrlKey && e.key.toLowerCase() === "c") {
+            e.preventDefault();
+
+            clipboardItems = Array.from(selectedItems, ([id, type]) => ({ id, type }));
+            if (selectedItems.size === 0) return;
+            clipboardMode = "copy";
+            return;
+        }
+// Cut selection + capture source
+        if (e.ctrlKey && e.key.toLowerCase() === "x") {
+            e.preventDefault();
+
+            clipboardItems = Array.from(selectedItems, ([id, type]) => ({ id, type }));
+            if (selectedItems.size === 0) return;
+            clipboardMode = "cut";
+            clipboardSourceMap.clear();
+
+            for (const item of clipboardItems) {
+
+                if (item.type === "file") {
+                    const file = currentFiles.find(f => f.id == item.id);
+
+                    clipboardSourceMap.set(`file-${item.id}`, {
+                        from: file ? file.folder_id : null
+                    });
+                }
+
+                if (item.type === "folder") {
+                    const folder = currentFolders.find(f => f.id == item.id);
+
+                    clipboardSourceMap.set(`folder-${item.id}`, {
+                        from: folder ? folder.parent_id : null
+                    });
+                }
+
+                if (item.type === "folder") {
+
+    if (item.id == currentFolderId) {
+        alert("Cannot paste folder into itself.");
+        continue;
+    }
+
+    if (isDescendantFolder(item.id, currentFolderId)) {
+        alert("Cannot paste folder into its own child.");
+        continue;
+    }
+}
+            }
+
+            document.querySelectorAll("#storageTable tr").forEach(r =>
+                r.classList.remove("cut-item")
+            );
+
+            for (const item of clipboardItems) {
+                const row = document.querySelector(
+                    `[data-file-id="${item.id}"], [data-folder-id="${item.id}"]`
+                );
+                if (row) row.classList.add("cut-item");
+
+                if (item.type === "folder") {
+
+    if (item.id == currentFolderId) {
+        alert("Cannot paste folder into itself.");
+        continue;
+    }
+
+    if (isDescendantFolder(item.id, currentFolderId)) {
+        alert("Cannot paste folder into its own child.");
+        continue;
+    }
+}
+            }
+
+            return;
+        }
+// Undo last move
+        if (e.ctrlKey && e.key.toLowerCase() === "z") {
+            e.preventDefault();
+            await performUndo();
+            return;
+        }
+        // Paste clipboard into current folder
+        if (e.ctrlKey && e.key.toLowerCase() === "v") {
+            e.preventDefault();
+
+            if (!clipboardItems.length) return;
+// Execute clipboard into current folder
+            for (const item of clipboardItems) {
+
+              if (item.type === "folder") {
+
+    if (item.id == currentFolderId) {
+        alert("Cannot paste folder into itself.");
+        continue;
+    }
+
+    if (isDescendantFolder(item.id, currentFolderId)) {
+        alert("Cannot paste folder into its own child.");
+        continue;
+    }
+}
+
+                if (clipboardMode === "cut") {
+
+                  if (item.type === "file") {
+
+                      const source = clipboardSourceMap.get(`file-${item.id}`);
+// Record original location before move
+                      undoStack.push({
+                          type: "file",
+                          id: item.id,
+                          from: source ? source.from : null,
+                          to: currentFolderId
+                      });
+
+                      await fetch(`/move-file/${item.id}`, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json"
+                            },
+                            body: JSON.stringify({
+                                newFolderId: currentFolderId
+                            })
+                        });
+                    }
+
+                    if (item.type === "folder") {
+
+                        const source = clipboardSourceMap.get(`folder-${item.id}`);
+// Record original location before move
+                        undoStack.push({
+                            type: "folder",
+                            id: item.id,
+                            from: source ? source.from : null,
+                            to: currentFolderId
+                        });
+
+                        await fetch(`/move-folder/${item.id}`, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json"
+                            },
+                            body: JSON.stringify({
+                                newParentId: currentFolderId
+                            })
+                        });
+                    }
+                }
+
+                if (clipboardMode === "copy") {
+
+                    if (item.type === "file") {
+                        await fetch(`/copy-file/${item.id}`, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json"
+                            },
+                            body: JSON.stringify({
+                                newFolderId: currentFolderId
+                            })
+                        });
+                    }
+
+                    if (item.type === "folder") {
+                        await fetch(`/copy-folder/${item.id}`, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json"
+                            },
+                            body: JSON.stringify({
+                                newFolderId: currentFolderId
+                            })
+                        });
+                    }
+                }
+            }
+
+            if (clipboardMode === "cut") {
+                clipboardItems = [];
+                clipboardMode = null;
+
+                document.querySelectorAll("#storageTable tr").forEach(r =>
+                    r.classList.remove("cut-item")
+                );
+            }
+            await loadStorage(currentFolderId);
+            clipboardSourceMap.clear();
+            return;
+        }
+
+        if (e.key !== "Delete") return;
+        if (selectedItems.size === 0) return;
+        if (!confirm("Move selected items to trash?")) return;
+
+        const operations = [];
+
+        for (const [id, type] of selectedItems) {
+
+            if (type === "file") {
+                operations.push(fetch(`/delete-file/${id}`, { method: "POST" }));
+            }
+
+            if (type === "folder") {
+                operations.push(fetch(`/delete-folder/${id}`, { method: "POST" }));
+            }
+        }
+
+        await Promise.all(operations);
+
+        clearSelection();
+        await loadStorage(currentFolderId);
+    });
+
+async function selectionDelete(){
+
+if(selectedItems.size === 0) return;
+
+if(!confirm("Delete selected items?")) return;
+
+const operations = [];
+
+for(const [id,type] of selectedItems){
+
+if(type === "file"){
+operations.push(fetch(`/delete-file/${id}`,{method:"POST"}));
+}
+
+if(type === "folder"){
+operations.push(fetch(`/delete-folder/${id}`,{method:"POST"}));
+}
+
+}
+
+await Promise.all(operations);
+
+clearSelection();
+
+await loadStorage(currentFolderId);
+
+}
+
+function selectionMove(){
+
+if(selectedItems.size === 0) return;
+
+openMoveModal(null,null);
+
+}
+
+function selectionDownload(){
+
+for(const [id,type] of selectedItems){
+
+if(type === "file"){
+window.open(`/download/${id}`,"_blank");
+}
+
+if(type === "folder"){
+downloadFolder(id);
+}
+
+}
+
+}
+
+function selectionVersions(){
+
+if(selectedItems.size !== 1){
+alert("Select a single file to view versions.");
+return;
+}
+
+for(const [id,type] of selectedItems){
+
+if(type !== "file"){
+alert("Versions only apply to files.");
+return;
+}
+
+viewVersions(id);
+
+}
+
+}
+
+function selectionRename(){
+
+if(selectedItems.size !== 1){
+alert("Select one item to rename.");
+return;
+}
+
+for(const [id,type] of selectedItems){
+
+const row = document.querySelector(
+`[data-file-id="${id}"], [data-folder-id="${id}"]`
+);
+
+const name = row.querySelector(".file-name").innerText;
+
+openRenameModal(type,id,name);
+
+}
+
+}
+
+function selectionShare(){
+
+if(selectedItems.size === 0){
+alert("Select items to share.");
+return;
+}
+
+shareTargets = [];
+
+for(const [id,type] of selectedItems){
+shareTargets.push({id,type});
+}
+
+document.getElementById("shareUsername").value = "";
+document.getElementById("sharePermission").value = "read";
+document.getElementById("shareCancel").addEventListener("click", () => {
+document.getElementById("shareModal").style.display = "none";
+
+});
+document.getElementById("shareModal").style.display = "flex";
+}
+
+document.getElementById("shareConfirm").onclick = async () => {
+
+const username = document.getElementById("shareUsername").value.trim();
+const permission = document.getElementById("sharePermission").value;
+
+if(!username){
+alert("Enter username.");
+return;
+}
+
+const operations = [];
+
+for(const target of shareTargets){
+
+const endpoint =
+target.type === "file"
+? `/share-file/${target.id}`
+: `/share-folder/${target.id}`;
+
+operations.push(
+fetch(endpoint,{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body: JSON.stringify({
+username: username,
+permission
+})
+})
+);
+
+}
+
+await Promise.all(operations);
+
+document.getElementById("shareModal").style.display = "none";
+
+alert("Shared successfully.");
+
+await loadStorage(currentFolderId);
+
+};
+/* ==========================================================
+   RENAME MODAL
+========================================================== */
+
+let renameTarget = null;
+
+const renameModal = document.getElementById("renameModal");
+const renameInput = document.getElementById("renameInput");
+const renameConfirm = document.getElementById("renameConfirm");
+const renameCancel = document.getElementById("renameCancel");
+
+function openRenameModal(type, id, currentName) {
+    renameTarget = { type, id };
+    renameInput.value = currentName;
+    renameModal.style.display = "flex";
+    renameInput.focus();
+    renameInput.select();
+}
+
+renameCancel.addEventListener("click", () => {
+    renameModal.style.display = "none";
+});
+
+renameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        renameConfirm.click();
+    }
+});
+
+renameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+        renameModal.style.display = "none";
+    }
+});
+
+renameConfirm.addEventListener("click", async () => {
+    const newName = renameInput.value.trim();
+    if (!newName || !renameTarget) return;
+
+    const endpoint =
+        renameTarget.type === "file"
+            ? `/rename-file/${renameTarget.id}`
+            : `/rename-folder/${renameTarget.id}`;
+
+    const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newName })
+    });
+
+    renameModal.style.display = "none";
+
+    if (res.ok) {
+        loadStorage(currentFolderId);
+    } else {
+        alert("Rename failed.");
+    }
+});
+
+/* ==========================================================
+   MOVE MODAL (COLLAPSIBLE TREE)
+========================================================== */
+
+let moveTarget = null;
+let shareTargets = [];
+let selectedMoveFolderId = null;
+
+const moveModal  = document.getElementById("moveModal");
+const moveTree   = document.getElementById("moveTree");
+const moveConfirm = document.getElementById("moveConfirm");
+const moveCancel  = document.getElementById("moveCancel");
+
+
+/* =========================
+   BUILD TREE UI
+========================= */
+function renderMoveTree(nodes, container) {
+
+    nodes.forEach(node => {
+
+        const wrapper = document.createElement("div");
+
+        const row = document.createElement("div");
+        row.className = "move-node";
+
+        // Toggle arrow
+        const toggle = document.createElement("span");
+        toggle.className = "move-toggle";
+
+        if (node.children && node.children.length > 0) {
+            toggle.innerText = "▶";
+        } else {
+            toggle.innerText = "";
+        }
+
+        // Folder name
+        const label = document.createElement("span");
+        label.innerText = node.name;
+
+        row.appendChild(toggle);
+        row.appendChild(label);
+
+        wrapper.appendChild(row);
+
+        // Children container
+        const childrenContainer = document.createElement("div");
+        childrenContainer.className = "move-children";
+        wrapper.appendChild(childrenContainer);
+
+        // Expand/Collapse
+        toggle.addEventListener("click", (e) => {
+            e.stopPropagation();
+
+            if (childrenContainer.style.display === "none" || !childrenContainer.style.display) {
+                childrenContainer.style.display = "block";
+                toggle.innerText = "▼";
+            } else {
+                childrenContainer.style.display = "none";
+                toggle.innerText = "▶";
+            }
+        });
+
+        // Select folder
+        row.addEventListener("click", () => {
+
+            document.querySelectorAll(".move-node").forEach(n =>
+                n.classList.remove("selected")
+            );
+
+            row.classList.add("selected");
+            selectedMoveFolderId = node.id;
+        });
+
+        container.appendChild(wrapper);
+
+        // Recursively render children
+        if (node.children && node.children.length > 0) {
+            renderMoveTree(node.children, childrenContainer);
+        }
+    });
+}
+
+
+/* =========================
+   OPEN MOVE MODAL
+========================= */
+async function openMoveModal(type, id) {
+
+    moveTarget = { type, id };
+    selectedMoveFolderId = null;
+
+    moveTree.innerHTML = "";
+
+    // Root option
+    const rootRow = document.createElement("div");
+    rootRow.className = "move-node selected";
+    rootRow.innerText = "📁 Root";
+
+    rootRow.addEventListener("click", () => {
+        document.querySelectorAll(".move-node").forEach(n =>
+            n.classList.remove("selected")
+        );
+
+        rootRow.classList.add("selected");
+        selectedMoveFolderId = null;
+    });
+
+    moveTree.appendChild(rootRow);
+
+    // Build structured tree
+    const tree = buildFolderTree(allFoldersFlat);
+    renderMoveTree(tree, moveTree);
+
+    moveModal.style.display = "flex";
+}
+
+
+/* =========================
+   CANCEL
+========================= */
+moveCancel.addEventListener("click", () => {
+    moveModal.style.display = "none";
+    moveTarget = null;
+    selectedMoveFolderId = null;
+});
+
+
+/* =========================
+   CONFIRM MOVE (BULK SUPPORT)
+========================= */
+moveConfirm.addEventListener("click", async () => {
+
+    const operations = [];
+
+if (selectedItems.size > 0) {
+
+    for (const [id, type] of selectedItems) {
+
+        if (type === "file") {
+            operations.push(fetch(`/move-file/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ newFolderId: selectedMoveFolderId })
+            }));
+        }
+
+        if (type === "folder") {
+            operations.push(fetch(`/move-folder/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ newParentId: selectedMoveFolderId })
+            }));
+        }
+    }
+
+} else if (moveTarget && moveTarget.id) {
+
+        const endpoint =
+            moveTarget.type === "file"
+                ? `/move-file/${moveTarget.id}`
+                : `/move-folder/${moveTarget.id}`;
+
+        const body =
+            moveTarget.type === "file"
+                ? { newFolderId: selectedMoveFolderId }
+                : { newParentId: selectedMoveFolderId };
+
+        operations.push(fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        }));
+    }
+
+    if (operations.length === 0) return;
+
+    await Promise.all(operations);
+
+    moveModal.style.display = "none";
+    clearSelection();
+    await loadStorage(currentFolderId);
+});
+/* ==========================================================
+   MARQUEE SELECTION (FULL CLEAN REBUILD)
+========================================================== */
+
+const contentArea = document.querySelector(".table-scroll");
+
+let marquee = null;
+let isDraggingMarquee = false;
+let justFinishedMarquee = false;
+let isMouseDown = false;
+
+let startX = 0;
+let startY = 0;
+
+let startClientX = 0;
+let startClientY = 0;
+
+let autoScrollSpeed = 0;
+let autoScrollFrame = null;
+
+let lastMouseX = 0;
+let lastMouseY = 0;
+
+function createMarquee() {
+    if (marquee) marquee.remove();
+
+    marquee = document.createElement("div");
+    marquee.className = "marquee";
+
+    marquee.style.left = startX + "px";
+    marquee.style.top = startY + "px";
+    marquee.style.width = "0px";
+    marquee.style.height = "0px";
+
+    contentArea.appendChild(marquee);
+}
+
+contentArea.addEventListener("mousedown", (e) => {
+document.body.style.userSelect = "none";
+if (e.button !== 0) return;
+
+isMouseDown = true;
+
+const clickedRow = e.target.closest("#storageTable tr");
+
+const clickedGutter = e.target.closest(".marquee-gutter");
+
+if (clickedRow && !clickedGutter) {
+    isMouseDown = false;
+    return;
+}
+
+if (
+    e.target.closest("#selectionBar") ||
+    e.target.closest(".modal")
+){
+    return;
+}
+
+    e.preventDefault();
+
+    const rect = contentArea.getBoundingClientRect();
+
+    startClientX = e.clientX;
+    startClientY = e.clientY;
+
+    startX = e.clientX - rect.left;
+    startY = e.clientY - rect.top + contentArea.scrollTop;
+
+    isMouseDown = true;
+    isDraggingMarquee = false;
+});
+
+document.addEventListener("mousemove", (e) => {
+
+    if (!isMouseDown) return;
+
+    const dx = Math.abs(e.clientX - startClientX);
+    const dy = Math.abs(e.clientY - startClientY);
+
+    if (!isDraggingMarquee) {
+        if (dx < 5 && dy < 5) return;
+
+        isDraggingMarquee = true;
+        clearSelection();
+        createMarquee();
+
+        if (!autoScrollFrame) {
+            autoScrollFrame = requestAnimationFrame(autoScrollLoop);
+        }
+    }
+
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+
+    const rect = contentArea.getBoundingClientRect();
+
+    const currentX = e.clientX - rect.left;
+    const currentY = e.clientY - rect.top + contentArea.scrollTop;
+
+    marquee.style.left = Math.min(startX, currentX) + "px";
+    marquee.style.top = Math.min(startY, currentY) + "px";
+    marquee.style.width = Math.abs(currentX - startX) + "px";
+    marquee.style.height = Math.abs(currentY - startY) + "px";
+
+    const marqueeRect = marquee.getBoundingClientRect();
+
+    const edgeSize = 40;
+    autoScrollSpeed = 0;
+
+    if (e.clientY > rect.bottom - edgeSize) {
+        autoScrollSpeed = Math.min(20, (e.clientY - (rect.bottom - edgeSize)) * 0.6);
+    } else if (e.clientY < rect.top + edgeSize) {
+        autoScrollSpeed = -(rect.top + edgeSize - e.clientY) * 0.4;
+    }
+
+    clearSelection();
+
+    getAllRows().forEach(row => {
+        if (row.classList.contains("empty-row")) return;
+        const rowRect = row.getBoundingClientRect();
+
+        const overlap =
+            marqueeRect.left < rowRect.right &&
+            marqueeRect.right > rowRect.left &&
+            marqueeRect.top < rowRect.bottom &&
+            marqueeRect.bottom > rowRect.top;
+
+        if (overlap) {
+            selectRow(row);
+        }
+    });
+});
+
+document.addEventListener("mouseup", () => {
+  isMouseDown = false;
+document.body.style.userSelect = "";
+    isMouseDown = false;
+    autoScrollSpeed = 0;
+
+    if (!isDraggingMarquee) return;
+
+    isDraggingMarquee = false;
+    justFinishedMarquee = true;
+
+    if (marquee) {
+        marquee.remove();
+        marquee = null;
+    }
+
+    setTimeout(() => {
+        justFinishedMarquee = false;
+    }, 0);
+});
+
+function autoScrollLoop() {
+
+    if (!isDraggingMarquee) {
+        autoScrollFrame = null;
+        return;
+    }
+
+    if (autoScrollSpeed !== 0) {
+        contentArea.scrollTop += autoScrollSpeed;
+
+        const rect = contentArea.getBoundingClientRect();
+
+        const currentX = lastMouseX - rect.left;
+        const currentY = lastMouseY - rect.top + contentArea.scrollTop;
+
+        marquee.style.left = Math.min(startX, currentX) + "px";
+        marquee.style.top = Math.min(startY, currentY) + "px";
+        marquee.style.width = Math.abs(currentX - startX) + "px";
+        marquee.style.height = Math.abs(currentY - startY) + "px";
+    }
+
+    autoScrollFrame = requestAnimationFrame(autoScrollLoop);
+}
+/* ==========================================================
+   CONTEXT MENU
+========================================================== */
+const contextMenu = document.getElementById("contextMenu");
+const contextMenuList = document.getElementById("contextMenuList");
+
+function showContextMenu(x, y, items) {
+
+    contextMenuList.innerHTML = "";
+
+    items.forEach(item => {
+        const li = document.createElement("li");
+        li.innerText = item.label;
+
+        li.addEventListener("click", () => {
+            contextMenu.style.display = "none";
+            item.action();
+        });
+
+        contextMenuList.appendChild(li);
+    });
+
+    contextMenu.style.display = "block";
+
+    const menuRect = contextMenu.getBoundingClientRect();
+
+    let posX = x;
+    let posY = y;
+
+    if (posX + menuRect.width > window.innerWidth) {
+        posX = window.innerWidth - menuRect.width - 10;
+    }
+
+    if (posY + menuRect.height > window.innerHeight) {
+        posY = window.innerHeight - menuRect.height - 10;
+    }
+
+    contextMenu.style.left = posX + "px";
+    contextMenu.style.top = posY + "px";
+}
+
+function downloadFolder(folderId) {
+
+    showLoadingPopup("Preparing ZIP...");
+
+    window.location.href = `/download-folder/${folderId}`;
+
+    setTimeout(() => {
+        hideLoadingPopup();
+    }, 4000);
+}
+
+document.addEventListener("click", () => {
+    contextMenu.style.display = "none";
+
+});
+
+/* ==========================================================
+   GLOBAL BLANK-SPACE CONTEXT MENU
+========================================================== */
+
+
+document.addEventListener("contextmenu", e => {
+  if (e.target.closest(".empty-row")) {
+      e.preventDefault();
+      return;
+  }
+
+    if (e.target.closest("#storageTable tr")) {
+        e.preventDefault();
+        return;
+    }
+
+    if (e.target.closest(".table-scroll")) {
+        e.preventDefault();
+
+        showContextMenu(e.clientX, e.clientY, [
+          {
+              label: "New Folder",
+              action: async () => {
+                  await createFolderInstant();
+              }
+          },
+          {
+              label: "Refresh",
+              action: async () => {
+                  await loadStorage(currentFolderId);
+              }
+          },
+            {
+                label: "Undo",
+                action: async () => {
+                    await performUndo();
+                }
+            },
+            {
+                label: "Paste",
+                action: async () => {
+
+                    if (!clipboardItems.length) {
+                        alert("Clipboard empty.");
+                        return;
+                    }
+// Execute clipboard into blank current area
+                    for (const item of clipboardItems) {
+                      if (item.type === "folder") {
+
+                          if (item.id == currentFolderId) {
+                              alert("Cannot paste folder into itself.");
+                              continue;
+                          }
+
+                          if (isDescendantFolder(item.id, currentFolderId)) {
+                              alert("Cannot paste folder into its own child.");
+                              continue;
+                          }
+                      }
+                        if (clipboardMode === "cut") {
+
+                          if (item.type === "file") {
+
+                              const source = clipboardSourceMap.get(`file-${item.id}`);
+// Record original location before move
+                              undoStack.push({
+                                  type: "file",
+                                  id: item.id,
+                                  from: source ? source.from : null,
+                                  to: currentFolderId
+                              });
+
+                              await fetch(`/move-file/${item.id}`, {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        "Accept": "application/json"
+                                    },
+                                    body: JSON.stringify({
+                                        newFolderId: currentFolderId
+                                    })
+                                });
+                            }
+
+                            if (item.type === "folder") {
+
+                                const source = clipboardSourceMap.get(`folder-${item.id}`);
+
+                                undoStack.push({
+                                    type: "folder",
+                                    id: item.id,
+                                    from: source ? source.from : null,
+                                    to: currentFolderId
+                                });
+
+                                await fetch(`/move-folder/${item.id}`, {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        "Accept": "application/json"
+                                    },
+                                    body: JSON.stringify({
+                                        newParentId: currentFolderId
+                                    })
+                                });
+                            }
+                        }
+
+                        if (clipboardMode === "copy") {
+
+                            if (item.type === "file") {
+                                await fetch(`/copy-file/${item.id}`, {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        "Accept": "application/json"
+                                    },
+                                    body: JSON.stringify({
+                                        newFolderId: currentFolderId
+                                    })
+                                });
+                            }
+
+                            if (item.type === "folder") {
+                                await fetch(`/copy-folder/${item.id}`, {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        "Accept": "application/json"
+                                    },
+                                    body: JSON.stringify({
+                                        newFolderId: currentFolderId
+                                    })
+                                });
+                            }
+                        }
+                    }
+
+                    if (clipboardMode === "cut") {
+                        clipboardItems = [];
+                        clipboardMode = null;
+                        document.querySelectorAll("#storageTable tr").forEach(r =>
+    r.classList.remove("cut-item")
+);
+                    }
+
+
+
+                    await loadStorage(currentFolderId);
+                    clipboardSourceMap.clear();
+                }
+            }
+        ]);
+    }
+});
+
+/* ==========================================================
+RESIZER
+========================================================== */
+document.querySelectorAll(".header-table th").forEach((th, index) => {
+
+    const resizer = th.querySelector(".col-resizer");
+    if (!resizer) return;
+
+    let startX;
+    let startWidth;
+
+    resizer.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+
+        startX = e.pageX;
+        startWidth = th.offsetWidth;
+
+        function onMouseMove(e) {
+            const newWidth = startWidth + (e.pageX - startX);
+
+            th.style.width = newWidth + "px";
+
+            document.querySelectorAll(".body-table tr").forEach(row => {
+                const cell = row.children[index];
+                if (cell) {
+                    cell.style.width = newWidth + "px";
+                }
+            });
+        }
+
+        function onMouseUp() {
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+    });
+});
+
+/* ==========================================================
+   LOADING POPUPS
+========================================================== */
+
+function showLoadingPopup(text){
+    const popup = document.getElementById("loadingPopup");
+    popup.textContent = text;
+    popup.classList.remove("hidden");
+}
+
+function hideLoadingPopup(){
+    document.getElementById("loadingPopup").classList.add("hidden");
+}
+
+/* ==========================================================
+STORAGE BAR
+========================================================== */
+async function loadStorageSummary() {
+    try {
+
+        const res = await fetch("/storage-summary");
+
+        if (!res.ok) {
+            throw new Error("Storage fetch failed");
+        }
+
+        const data = await res.json();
+
+        const myMB = (data.myStorage / (1024 * 1024)).toFixed(1);
+
+        document.getElementById("myStorageText").innerText =
+            `${myMB} MB used`;
+
+        const myPercent = Math.min((data.myStorage / (500 * 1024 * 1024)) * 100, 100);
+
+        document.getElementById("myStorageFill").style.width =
+            `${myPercent}%`;
+
+        if (data.role === "admin" && data.systemStorage !== null) {
+
+            document.getElementById("systemStorageWrapper").style.display = "block";
+
+            const sysMB = (data.systemStorage / (1024 * 1024)).toFixed(1);
+
+            document.getElementById("systemStorageText").innerText =
+                `${sysMB} MB system total`;
+
+            const sysPercent = Math.min((data.systemStorage / (2000 * 1024 * 1024)) * 100, 100);
+
+            document.getElementById("systemStorageFill").style.width =
+                `${sysPercent}%`;
+        }
+
+    } catch (err) {
+        console.error("Storage summary failed:", err);
+
+        document.getElementById("myStorageText").innerText =
+            "0 MB used";
+    }
+}
+/* ==========================================================
+   INIT
+========================================================== */
+loadUser();
+loadStorageSummary();
+const params = new URLSearchParams(window.location.search);
+const folderIdFromUrl = params.get("folderId");
+
+
+if (folderIdFromUrl) {
+    loadStorage(folderIdFromUrl);
+} else {
+    loadStorage(null);
+}
+
+</script>
+
+        </main>
+
+    </div>
+</div>
+
+
+</body>
+</html>
